@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">Prime Institute</string>
+    <string name="brand_tagline">Learn Today. Lead Tomorrow.</string>
+    <string name="public_portal_title">Prime Institute</string>
+    <string name="login_cta">Portal Login</string>
+    <string name="apply_admission_cta">Apply for Admission</string>
+    <string name="forgot_password">Forgot Password?</string>
+    <string name="logout">Sign Out</string>
+    <string name="cd_brand_logo">Prime Institute Emblem</string>
+    <string name="cd_campus_hero">Prime Institute Campus Lecture Hall</string>
+    <string name="cd_exam_banner">Prime Institute Online Examination Hub</string>
+    <string name="cd_empty_illustration">Academic Books and Compass</string>
+</resources>

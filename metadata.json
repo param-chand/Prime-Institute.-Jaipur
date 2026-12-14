@@ -1,0 +1,6 @@
+{
+  "name": "Prime Institute",
+  "description": "Complete Coaching Institute Management & Learning Platform for Admins, Teachers, Students, and Parents.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
