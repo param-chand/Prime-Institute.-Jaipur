@@ -1,23 +1,27 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Assignment
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Analytics
@@ -34,17 +38,19 @@ import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.VideoCall
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,13 +59,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AttendanceStatus
 import com.example.data.model.ExamStatus
 import com.example.data.model.SubmissionStatus
+import com.example.data.model.TimetableSlotEntity
 import com.example.data.model.UserEntity
 import com.example.data.model.UserRole
 import com.example.ui.components.AvatarBadge
@@ -67,18 +76,20 @@ import com.example.ui.components.BadgeTone
 import com.example.ui.components.BarChartCard
 import com.example.ui.components.DonutProgressIndicator
 import com.example.ui.components.KpiMetricCard
+import com.example.ui.components.PrimeBottomSheet
 import com.example.ui.components.PrimeCard
+import com.example.ui.components.QuickActionTile
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusBadge
 import com.example.ui.state.AppModule
 import com.example.ui.state.PrimeUiState
+import com.example.ui.theme.ErrorCrimson
 import com.example.ui.theme.MutedGold
 import com.example.ui.theme.NavyPrimary
 import com.example.ui.theme.RoyalBlue
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.WarningOrange
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AdminDashboardScreen(
     uiState: PrimeUiState,
@@ -105,6 +116,8 @@ fun AdminDashboardScreen(
     val feeChart = uiState.feeRecords.take(4).mapIndexed { i, f ->
         "S${i + 1}" to (f.paidAmount / 1000.0).toFloat()
     }
+
+    var selectedSlot by remember { mutableStateOf<TimetableSlotEntity?>(null) }
 
     LazyColumn(
         modifier = Modifier
@@ -190,28 +203,41 @@ fun AdminDashboardScreen(
         }
 
         item {
-            PrimeCard {
-                Text("Quick Actions", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(10.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    val actions = listOf(
-                        Triple("Add Student / Staff", Icons.Rounded.PersonAdd, AppModule.USERS),
-                        Triple("Create Exam", Icons.Rounded.Quiz, AppModule.EXAMS),
-                        Triple("Upload Notes", Icons.Rounded.MenuBook, AppModule.STUDY_MATERIALS),
-                        Triple("Schedule Class", Icons.Rounded.Schedule, AppModule.ATTENDANCE_TIMETABLE),
-                        Triple("Add Notice", Icons.Rounded.Campaign, AppModule.NOTICES),
-                        Triple("Manage Fees", Icons.Rounded.AccountBalanceWallet, AppModule.FEES),
-                        Triple("Admissions", Icons.Rounded.HowToReg, AppModule.ADMISSIONS),
-                        Triple("Export Reports", Icons.Rounded.Download, AppModule.REPORTS)
-                    )
-                    actions.forEach { (label, icon, target) ->
-                        AssistChip(
-                            onClick = { onNavigate(target) },
-                            label = { Text(label) },
-                            leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) }
+            SectionHeader("Quick Coaching Tools")
+        }
+        item {
+            val row1 = listOf(
+                Triple("Add User", Icons.Rounded.PersonAdd, AppModule.USERS),
+                Triple("New Exam", Icons.Rounded.Quiz, AppModule.EXAMS),
+                Triple("Upload Note", Icons.Rounded.MenuBook, AppModule.STUDY_MATERIALS),
+                Triple("Timetable", Icons.Rounded.Schedule, AppModule.ATTENDANCE_TIMETABLE)
+            )
+            val row2 = listOf(
+                Triple("Notice", Icons.Rounded.Campaign, AppModule.NOTICES),
+                Triple("Fees", Icons.Rounded.AccountBalanceWallet, AppModule.FEES),
+                Triple("Admissions", Icons.Rounded.HowToReg, AppModule.ADMISSIONS),
+                Triple("Reports", Icons.Rounded.Download, AppModule.REPORTS)
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row1.forEach { (label, icon, target) ->
+                        QuickActionTile(
+                            label = label,
+                            icon = icon,
+                            accentColor = RoyalBlue,
+                            modifier = Modifier.weight(1f),
+                            onClick = { onNavigate(target) }
+                        )
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row2.forEach { (label, icon, target) ->
+                        QuickActionTile(
+                            label = label,
+                            icon = icon,
+                            accentColor = NavyPrimary,
+                            modifier = Modifier.weight(1f),
+                            onClick = { onNavigate(target) }
                         )
                     }
                 }
@@ -245,21 +271,28 @@ fun AdminDashboardScreen(
                     Text("No classes scheduled for today.", style = MaterialTheme.typography.bodySmall)
                 } else {
                     todayClasses.forEach { slot ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 6.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        Surface(
+                            onClick = { selectedSlot = slot },
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(slot.subject, style = MaterialTheme.typography.titleSmall)
-                                Text("${slot.startTime}–${slot.endTime} • ${slot.teacherName} • ${slot.room}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(slot.subject, style = MaterialTheme.typography.titleSmall)
+                                    Text("${slot.startTime}–${slot.endTime} • ${slot.teacherName} • ${slot.room}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                StatusBadge(
+                                    text = if (slot.isCancelled) "Cancelled" else if (slot.isLiveClass) "Live" else "Offline",
+                                    tone = if (slot.isCancelled) BadgeTone.ERROR else BadgeTone.SUCCESS
+                                )
                             }
-                            StatusBadge(
-                                text = if (slot.isCancelled) "Cancelled" else if (slot.isLiveClass) "Live" else "Offline",
-                                tone = if (slot.isCancelled) BadgeTone.ERROR else BadgeTone.SUCCESS
-                            )
                         }
                     }
                 }
@@ -291,9 +324,16 @@ fun AdminDashboardScreen(
             }
         }
     }
+
+    if (selectedSlot != null) {
+        ClassDetailSheet(
+            slot = selectedSlot!!,
+            onOpenTimetable = { selectedSlot = null; onNavigate(AppModule.ATTENDANCE_TIMETABLE) },
+            onDismiss = { selectedSlot = null }
+        )
+    }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TeacherDashboardScreen(
     uiState: PrimeUiState,
@@ -305,6 +345,7 @@ fun TeacherDashboardScreen(
     val todaySlots = uiState.timetable.filter { it.teacherId == teacher.id || it.batchId in assignedBatchIds }
     val pendingEvaluations = uiState.submissions.count { it.status == SubmissionStatus.SUBMITTED.name } +
         uiState.attempts.count { it.status == "SUBMITTED" }
+    var selectedSlot by remember { mutableStateOf<TimetableSlotEntity?>(null) }
 
     LazyColumn(
         modifier = Modifier
@@ -342,45 +383,87 @@ fun TeacherDashboardScreen(
             }
         }
         item {
-            PrimeCard {
-                Text("Faculty Quick Actions", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(10.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AssistChip(onClick = { onNavigate(AppModule.ATTENDANCE_TIMETABLE) }, label = { Text("Mark Attendance") })
-                    AssistChip(onClick = { onNavigate(AppModule.EXAMS) }, label = { Text("Create Exam & Evaluate") })
-                    AssistChip(onClick = { onNavigate(AppModule.STUDY_MATERIALS) }, label = { Text("Upload Notes") })
-                    AssistChip(onClick = { onNavigate(AppModule.ASSIGNMENTS) }, label = { Text("Grade Homework") })
-                    AssistChip(onClick = { onNavigate(AppModule.NOTICES) }, label = { Text("Send Batch Alert") })
-                }
+            SectionHeader("Quick Classroom Actions")
+        }
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                QuickActionTile("Attendance", Icons.Rounded.EventAvailable, SuccessGreen, Modifier.weight(1f)) { onNavigate(AppModule.ATTENDANCE_TIMETABLE) }
+                QuickActionTile("Exams", Icons.Rounded.Quiz, RoyalBlue, Modifier.weight(1f)) { onNavigate(AppModule.EXAMS) }
+                QuickActionTile("Notes", Icons.Rounded.MenuBook, NavyPrimary, Modifier.weight(1f)) { onNavigate(AppModule.STUDY_MATERIALS) }
+                QuickActionTile("Homework", Icons.AutoMirrored.Rounded.Assignment, WarningOrange, Modifier.weight(1f)) { onNavigate(AppModule.ASSIGNMENTS) }
             }
         }
         item {
             PrimeCard {
-                Text("Your Assigned Batches", style = MaterialTheme.typography.titleMedium)
+                SectionHeader("Your Assigned Batches", actionLabel = "Take Roll", onActionClick = { onNavigate(AppModule.ATTENDANCE_TIMETABLE) })
                 Spacer(Modifier.height(8.dp))
                 assignedBatches.forEach { batch ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                    val batchStuCount = uiState.users.count { it.role == UserRole.STUDENT.name && it.batchIdsCsv.contains(batch.id) }
+                    Surface(
+                        onClick = { onNavigate(AppModule.ATTENDANCE_TIMETABLE) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
                     ) {
-                        Column {
-                            Text(batch.name, style = MaterialTheme.typography.titleSmall)
-                            Text("${batch.timing} • ${batch.room}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(batch.name, style = MaterialTheme.typography.titleSmall)
+                                Text("${batch.timing} • ${batch.room}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            StatusBadge(text = "$batchStuCount / ${batch.capacity}", tone = BadgeTone.PRIMARY)
                         }
-                        StatusBadge(text = "Cap ${batch.capacity}", tone = BadgeTone.PRIMARY)
                     }
                 }
             }
         }
+        if (todaySlots.isNotEmpty()) {
+            item {
+                PrimeCard {
+                    SectionHeader("Upcoming Sessions", actionLabel = "Live Hub", onActionClick = { onNavigate(AppModule.LIVE_CLASSES) })
+                    Spacer(Modifier.height(8.dp))
+                    todaySlots.take(4).forEach { slot ->
+                        Surface(
+                            onClick = { selectedSlot = slot },
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(slot.subject, style = MaterialTheme.typography.titleSmall)
+                                    Text("${slot.dayOfWeek} • ${slot.startTime}–${slot.endTime} • ${slot.room}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                StatusBadge(text = if (slot.isLiveClass) "Live" else "Room", tone = if (slot.isLiveClass) BadgeTone.GOLD else BadgeTone.PRIMARY)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (selectedSlot != null) {
+        ClassDetailSheet(
+            slot = selectedSlot!!,
+            onOpenTimetable = { selectedSlot = null; onNavigate(AppModule.ATTENDANCE_TIMETABLE) },
+            onDismiss = { selectedSlot = null }
+        )
     }
 }
 
 @Composable
 fun StudentDashboardScreen(
     uiState: PrimeUiState,
-    onNavigate: (AppModule) -> Unit
+    onNavigate: (AppModule) -> Unit,
+    onShowMessage: (String) -> Unit = {}
 ) {
     val student = uiState.currentUser ?: return
     val myCourse = uiState.courses.firstOrNull { it.id == student.courseId }
@@ -398,6 +481,7 @@ fun StudentDashboardScreen(
         (asg.courseId == student.courseId || asg.batchId in myBatchIds) &&
             uiState.submissions.none { it.assignmentId == asg.id && it.studentId == student.id }
     }
+    var selectedSlot by remember { mutableStateOf<TimetableSlotEntity?>(null) }
 
     LazyColumn(
         modifier = Modifier
@@ -416,8 +500,8 @@ fun StudentDashboardScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         StatusBadge(text = student.code, tone = BadgeTone.GOLD)
                         Spacer(Modifier.height(6.dp))
-                        Text("Welcome, ${student.fullName}", style = MaterialTheme.typography.headlineSmall, color = androidx.compose.ui.graphics.Color.White)
-                        Text(myCourse?.title ?: "Enrolled Scholar", style = MaterialTheme.typography.bodySmall, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f))
+                        Text("Hi, ${student.fullName}", style = MaterialTheme.typography.headlineSmall, color = Color.White)
+                        Text(myCourse?.title ?: "Enrolled Scholar", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
                     }
                     DonutProgressIndicator(
                         percentage = attPct,
@@ -426,6 +510,15 @@ fun StudentDashboardScreen(
                         size = 74.dp
                     )
                 }
+            }
+        }
+
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                QuickActionTile("Live Class", Icons.Rounded.VideoCall, RoyalBlue, Modifier.weight(1f)) { onNavigate(AppModule.LIVE_CLASSES) }
+                QuickActionTile("Tests", Icons.Rounded.Quiz, SuccessGreen, Modifier.weight(1f)) { onNavigate(AppModule.EXAMS) }
+                QuickActionTile("Homework", Icons.AutoMirrored.Rounded.Assignment, WarningOrange, Modifier.weight(1f)) { onNavigate(AppModule.ASSIGNMENTS) }
+                QuickActionTile("My Rank", Icons.Rounded.Leaderboard, NavyPrimary, Modifier.weight(1f)) { onNavigate(AppModule.ANALYTICS_RANK) }
             }
         }
 
@@ -479,27 +572,38 @@ fun StudentDashboardScreen(
             PrimeCard {
                 SectionHeader("Today's Timetable & Live Classes", actionLabel = "View All", onActionClick = { onNavigate(AppModule.ATTENDANCE_TIMETABLE) })
                 Spacer(Modifier.height(8.dp))
-                myClasses.take(3).forEach { slot ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(slot.subject, style = MaterialTheme.typography.titleSmall)
-                            Text("${slot.startTime}–${slot.endTime} • ${slot.teacherName}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (myClasses.isEmpty()) {
+                    Text("No sessions scheduled for your batch yet.", style = MaterialTheme.typography.bodySmall)
+                } else {
+                    myClasses.take(3).forEach { slot ->
+                        Surface(
+                            onClick = { selectedSlot = slot },
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(slot.subject, style = MaterialTheme.typography.titleSmall)
+                                    Text("${slot.startTime}–${slot.endTime} • ${slot.teacherName}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                StatusBadge(text = if (slot.isLiveClass) "Join Live" else slot.room, tone = if (slot.isLiveClass) BadgeTone.GOLD else BadgeTone.PRIMARY)
+                            }
                         }
-                        StatusBadge(text = if (slot.isLiveClass) "Live Link" else slot.room, tone = if (slot.isLiveClass) BadgeTone.GOLD else BadgeTone.PRIMARY)
                     }
                 }
             }
         }
 
         item {
-            PrimeCard {
-                SectionHeader("Latest Institute Notices", actionLabel = "Notices", onActionClick = { onNavigate(AppModule.NOTICES) })
+            PrimeCard(onClick = { onNavigate(AppModule.NOTICES) }) {
+                SectionHeader("Latest Institute Notices", actionLabel = "All Notices", onActionClick = { onNavigate(AppModule.NOTICES) })
                 Spacer(Modifier.height(8.dp))
                 uiState.notices.take(3).forEach { notice ->
                     Column(modifier = Modifier.padding(vertical = 4.dp)) {
@@ -509,6 +613,15 @@ fun StudentDashboardScreen(
                 }
             }
         }
+    }
+
+    if (selectedSlot != null) {
+        ClassDetailSheet(
+            slot = selectedSlot!!,
+            onOpenTimetable = { selectedSlot = null; onNavigate(AppModule.LIVE_CLASSES) },
+            onShowMessage = onShowMessage,
+            onDismiss = { selectedSlot = null }
+        )
     }
 }
 
@@ -546,10 +659,19 @@ fun ParentDashboardScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         StatusBadge(text = "LINKED STUDENT • ${child.code}", tone = BadgeTone.GOLD)
                         Spacer(Modifier.height(4.dp))
-                        Text(child.fullName, style = MaterialTheme.typography.headlineSmall, color = androidx.compose.ui.graphics.Color.White)
-                        Text("${course?.title ?: "Enrolled"} • ${child.email}", style = MaterialTheme.typography.bodySmall, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.82f))
+                        Text(child.fullName, style = MaterialTheme.typography.headlineSmall, color = Color.White)
+                        Text("${course?.title ?: "Enrolled"} • ${child.email}", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.82f))
                     }
                 }
+            }
+        }
+
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                QuickActionTile("Attendance", Icons.Rounded.EventAvailable, SuccessGreen, Modifier.weight(1f)) { onNavigate(AppModule.ATTENDANCE_TIMETABLE) }
+                QuickActionTile("Scorecards", Icons.Rounded.Quiz, RoyalBlue, Modifier.weight(1f)) { onNavigate(AppModule.EXAMS) }
+                QuickActionTile("Pay Fees", Icons.Rounded.AccountBalanceWallet, WarningOrange, Modifier.weight(1f)) { onNavigate(AppModule.FEES) }
+                QuickActionTile("Progress", Icons.Rounded.Analytics, NavyPrimary, Modifier.weight(1f)) { onNavigate(AppModule.ANALYTICS_RANK) }
             }
         }
 
@@ -615,6 +737,67 @@ fun ParentDashboardScreen(
 }
 
 @Composable
+private fun ClassDetailSheet(
+    slot: TimetableSlotEntity,
+    onOpenTimetable: () -> Unit,
+    onShowMessage: (String) -> Unit = {},
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    PrimeBottomSheet(
+        title = slot.subject,
+        subtitle = "${slot.dayOfWeek} (${slot.dateLabel}) • ${slot.startTime} – ${slot.endTime}",
+        onDismiss = onDismiss
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatusBadge(
+                text = if (slot.isCancelled) "Cancelled" else if (slot.isLiveClass) "Live Online" else "In-Class",
+                tone = if (slot.isCancelled) BadgeTone.ERROR else BadgeTone.GOLD
+            )
+            StatusBadge(text = slot.room, tone = BadgeTone.PRIMARY)
+        }
+        Text("Faculty: ${slot.teacherName}", style = MaterialTheme.typography.bodyMedium)
+        if (slot.meetingLink.isNotBlank() && !slot.isCancelled) {
+            Button(
+                onClick = {
+                    val launched = runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(slot.meetingLink)))
+                    }.isSuccess
+                    if (!launched) {
+                        onShowMessage("No meeting/browser app available to open ${slot.meetingLink}")
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+            ) {
+                Icon(Icons.Rounded.VideoCall, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Join Live Class")
+            }
+        }
+        if (slot.recordedVideoUrl.isNotBlank()) {
+            OutlinedButton(
+                onClick = {
+                    val launched = runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(slot.recordedVideoUrl)))
+                    }.isSuccess
+                    if (!launched) {
+                        onShowMessage("No video player/browser available for ${slot.recordedVideoUrl}")
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+            ) {
+                Icon(Icons.Rounded.PlayCircle, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Watch Recorded Lecture")
+            }
+        }
+        OutlinedButton(onClick = onOpenTimetable, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+            Text("Open Full Schedule & Attendance")
+        }
+    }
+}
+
+@Composable
 fun ProfileScreen(
     user: UserEntity,
     onUpdateProfile: (fullName: String, phone: String, bio: String) -> Unit,
@@ -627,6 +810,7 @@ fun ProfileScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .imePadding()
             .widthIn(max = 640.dp),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -653,7 +837,7 @@ fun ProfileScreen(
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(value = bio, onValueChange = { bio = it }, label = { Text("Academic Bio / Qualification") }, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(12.dp))
-                Button(onClick = { onUpdateProfile(name, phone, bio) }, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = { onUpdateProfile(name, phone, bio) }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
                     Text("Save Profile Changes")
                 }
             }
@@ -661,6 +845,7 @@ fun ProfileScreen(
         item {
             OutlinedButton(
                 onClick = onLogout,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = ErrorCrimson),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
@@ -674,51 +859,76 @@ fun ProfileScreen(
     }
 }
 
+private data class ModuleMenuItem(
+    val module: AppModule,
+    val subtitle: String,
+    val icon: ImageVector,
+    val color: Color
+)
+
 @Composable
 fun ModuleDirectoryScreen(
     role: UserRole,
     onSelectModule: (AppModule) -> Unit
 ) {
-    val modules: List<Triple<AppModule, String, ImageVector>> = when (role) {
+    val sections: List<Pair<String, List<ModuleMenuItem>>> = when (role) {
         UserRole.ADMIN -> listOf(
-            Triple(AppModule.FEES, "Fee Plans, Receipts & Overdue Tracking", Icons.Rounded.AccountBalanceWallet),
-            Triple(AppModule.ATTENDANCE_TIMETABLE, "Attendance & Class Timetable", Icons.Rounded.EventAvailable),
-            Triple(AppModule.STUDY_MATERIALS, "Digital Notes & Study Library", Icons.Rounded.MenuBook),
-            Triple(AppModule.ASSIGNMENTS, "Assignments & Submissions", Icons.AutoMirrored.Rounded.Assignment),
-            Triple(AppModule.CALENDAR, "Academic Calendar & Exam Dates", Icons.Rounded.CalendarMonth),
-            Triple(AppModule.LIVE_CLASSES, "Live Classes & Recorded Lectures", Icons.Rounded.VideoCall),
-            Triple(AppModule.NOTICES, "Notice Board & Notifications", Icons.Rounded.Campaign),
-            Triple(AppModule.ANALYTICS_RANK, "Performance Analytics & Leaderboard", Icons.Rounded.Leaderboard),
-            Triple(AppModule.ADMISSIONS, "Admission Applications & Approvals", Icons.Rounded.HowToReg),
-            Triple(AppModule.REPORTS, "Export CSV Reports", Icons.Rounded.Description),
-            Triple(AppModule.SETTINGS, "Institute Settings & Audit Logs", Icons.Rounded.Settings),
-            Triple(AppModule.PROFILE, "My Profile & Sign Out", Icons.Rounded.Person)
+            "Academics & Classroom" to listOf(
+                ModuleMenuItem(AppModule.ATTENDANCE_TIMETABLE, "Attendance Register & Class Timetable", Icons.Rounded.EventAvailable, SuccessGreen),
+                ModuleMenuItem(AppModule.STUDY_MATERIALS, "Digital Notes & Study Library", Icons.Rounded.MenuBook, RoyalBlue),
+                ModuleMenuItem(AppModule.ASSIGNMENTS, "Assignments & Submission Grading", Icons.AutoMirrored.Rounded.Assignment, WarningOrange),
+                ModuleMenuItem(AppModule.LIVE_CLASSES, "Live Classes & Recorded Archive", Icons.Rounded.VideoCall, NavyPrimary),
+                ModuleMenuItem(AppModule.CALENDAR, "Academic Calendar & Exam Dates", Icons.Rounded.CalendarMonth, RoyalBlue)
+            ),
+            "Finance & Admissions" to listOf(
+                ModuleMenuItem(AppModule.FEES, "Fee Plans, Receipts & Overdue Tracking", Icons.Rounded.AccountBalanceWallet, SuccessGreen),
+                ModuleMenuItem(AppModule.ADMISSIONS, "Admission Applications & Approvals", Icons.Rounded.HowToReg, MutedGold),
+                ModuleMenuItem(AppModule.ANALYTICS_RANK, "Performance Analytics & Leaderboard", Icons.Rounded.Leaderboard, RoyalBlue),
+                ModuleMenuItem(AppModule.REPORTS, "Export CSV Reports", Icons.Rounded.Description, NavyPrimary)
+            ),
+            "Communication & System" to listOf(
+                ModuleMenuItem(AppModule.NOTICES, "Notice Board & Push Alerts", Icons.Rounded.Campaign, WarningOrange),
+                ModuleMenuItem(AppModule.SETTINGS, "Institute Settings & Audit Logs", Icons.Rounded.Settings, NavyPrimary),
+                ModuleMenuItem(AppModule.PROFILE, "My Profile & Sign Out", Icons.Rounded.Person, RoyalBlue)
+            )
         )
         UserRole.TEACHER -> listOf(
-            Triple(AppModule.COURSES_BATCHES, "Assigned Courses & Batches", Icons.Rounded.School),
-            Triple(AppModule.ASSIGNMENTS, "Homework & Submission Reviews", Icons.AutoMirrored.Rounded.Assignment),
-            Triple(AppModule.CALENDAR, "Academic Calendar & Exam Dates", Icons.Rounded.CalendarMonth),
-            Triple(AppModule.LIVE_CLASSES, "Live Sessions & Recordings", Icons.Rounded.VideoCall),
-            Triple(AppModule.NOTICES, "Announcements & Alerts", Icons.Rounded.Campaign),
-            Triple(AppModule.ANALYTICS_RANK, "Batch Performance & Leaderboard", Icons.Rounded.Analytics),
-            Triple(AppModule.PROFILE, "Faculty Profile & Sign Out", Icons.Rounded.Person)
+            "Teaching & Classroom" to listOf(
+                ModuleMenuItem(AppModule.COURSES_BATCHES, "Assigned Courses & Batches", Icons.Rounded.School, NavyPrimary),
+                ModuleMenuItem(AppModule.ASSIGNMENTS, "Homework & Submission Reviews", Icons.AutoMirrored.Rounded.Assignment, WarningOrange),
+                ModuleMenuItem(AppModule.LIVE_CLASSES, "Live Sessions & Recordings", Icons.Rounded.VideoCall, RoyalBlue),
+                ModuleMenuItem(AppModule.CALENDAR, "Academic Calendar & Exam Dates", Icons.Rounded.CalendarMonth, SuccessGreen)
+            ),
+            "Insights & Account" to listOf(
+                ModuleMenuItem(AppModule.NOTICES, "Announcements & Alerts", Icons.Rounded.Campaign, WarningOrange),
+                ModuleMenuItem(AppModule.ANALYTICS_RANK, "Batch Performance & Leaderboard", Icons.Rounded.Analytics, RoyalBlue),
+                ModuleMenuItem(AppModule.PROFILE, "Faculty Profile & Sign Out", Icons.Rounded.Person, NavyPrimary)
+            )
         )
         UserRole.STUDENT -> listOf(
-            Triple(AppModule.COURSES_BATCHES, "My Courses & Batch Details", Icons.Rounded.School),
-            Triple(AppModule.ASSIGNMENTS, "Assignments & Homework", Icons.AutoMirrored.Rounded.Assignment),
-            Triple(AppModule.CALENDAR, "Exam Schedule & Academic Calendar", Icons.Rounded.CalendarMonth),
-            Triple(AppModule.LIVE_CLASSES, "Live Classes & Recorded Lectures", Icons.Rounded.VideoCall),
-            Triple(AppModule.FEES, "Fee Status & Payment Receipts", Icons.Rounded.AccountBalanceWallet),
-            Triple(AppModule.NOTICES, "Notice Board & Notifications", Icons.Rounded.Notifications),
-            Triple(AppModule.ANALYTICS_RANK, "Performance Analytics & Leaderboard", Icons.Rounded.Leaderboard),
-            Triple(AppModule.PROFILE, "My Profile & Sign Out", Icons.Rounded.Person)
+            "Learning & Classes" to listOf(
+                ModuleMenuItem(AppModule.COURSES_BATCHES, "My Courses & Batch Details", Icons.Rounded.School, NavyPrimary),
+                ModuleMenuItem(AppModule.ASSIGNMENTS, "Assignments & Homework", Icons.AutoMirrored.Rounded.Assignment, WarningOrange),
+                ModuleMenuItem(AppModule.LIVE_CLASSES, "Live Classes & Recorded Lectures", Icons.Rounded.VideoCall, RoyalBlue),
+                ModuleMenuItem(AppModule.CALENDAR, "Exam Schedule & Academic Calendar", Icons.Rounded.CalendarMonth, SuccessGreen)
+            ),
+            "Progress, Fees & Account" to listOf(
+                ModuleMenuItem(AppModule.ANALYTICS_RANK, "Performance Analytics & Leaderboard", Icons.Rounded.Leaderboard, RoyalBlue),
+                ModuleMenuItem(AppModule.FEES, "Fee Status & Payment Receipts", Icons.Rounded.AccountBalanceWallet, SuccessGreen),
+                ModuleMenuItem(AppModule.NOTICES, "Notice Board & Notifications", Icons.Rounded.Notifications, WarningOrange),
+                ModuleMenuItem(AppModule.PROFILE, "My Profile & Sign Out", Icons.Rounded.Person, NavyPrimary)
+            )
         )
         UserRole.PARENT -> listOf(
-            Triple(AppModule.ASSIGNMENTS, "Child Homework & Feedback", Icons.AutoMirrored.Rounded.Assignment),
-            Triple(AppModule.CALENDAR, "Exam Schedule & Calendar", Icons.Rounded.CalendarMonth),
-            Triple(AppModule.ANALYTICS_RANK, "Child Performance & Ranks", Icons.Rounded.Analytics),
-            Triple(AppModule.NOTICES, "Notice Board & Alerts", Icons.Rounded.Notifications),
-            Triple(AppModule.PROFILE, "Parent Profile & Sign Out", Icons.Rounded.Person)
+            "Child Monitoring" to listOf(
+                ModuleMenuItem(AppModule.ASSIGNMENTS, "Child Homework & Feedback", Icons.AutoMirrored.Rounded.Assignment, WarningOrange),
+                ModuleMenuItem(AppModule.ANALYTICS_RANK, "Child Performance & Ranks", Icons.Rounded.Analytics, RoyalBlue),
+                ModuleMenuItem(AppModule.CALENDAR, "Exam Schedule & Calendar", Icons.Rounded.CalendarMonth, SuccessGreen)
+            ),
+            "Updates & Account" to listOf(
+                ModuleMenuItem(AppModule.NOTICES, "Notice Board & Alerts", Icons.Rounded.Notifications, WarningOrange),
+                ModuleMenuItem(AppModule.PROFILE, "Parent Profile & Sign Out", Icons.Rounded.Person, NavyPrimary)
+            )
         )
     }
 
@@ -727,18 +937,39 @@ fun ModuleDirectoryScreen(
             .fillMaxSize()
             .widthIn(max = 840.dp),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item {
-            SectionHeader("All Modules", subtitle = "Complete ${role.label} Portal Workspace")
-        }
-        items(modules, key = { it.first.name }) { (module, desc, icon) ->
-            PrimeCard(onClick = { onSelectModule(module) }) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Icon(icon, contentDescription = null, tint = RoyalBlue)
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(module.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        sections.forEach { (sectionTitle, itemsList) ->
+            item {
+                Text(
+                    text = sectionTitle,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+            items(itemsList, key = { it.module.name }) { item ->
+                PrimeCard(onClick = { onSelectModule(item.module) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Surface(
+                            modifier = Modifier.size(42.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            color = item.color.copy(alpha = 0.12f)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(item.icon, contentDescription = null, tint = item.color, modifier = Modifier.size(22.dp))
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(item.module.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(item.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Icon(
+                            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }

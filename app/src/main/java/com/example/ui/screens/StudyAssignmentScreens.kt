@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -24,11 +23,10 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.UploadFile
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,7 +42,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,7 +60,9 @@ import com.example.data.model.UserRole
 import com.example.ui.components.BadgeTone
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.FilterChipRow
+import com.example.ui.components.PrimeBottomSheet
 import com.example.ui.components.PrimeCard
+import com.example.ui.components.PrimeDatePickerField
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusBadge
 import com.example.ui.state.PrimeUiState
@@ -87,10 +86,11 @@ fun StudyMaterialScreen(
     val myBatches = student?.batchIdsCsv?.split(",")?.toSet().orEmpty()
 
     var search by remember { mutableStateOf("") }
-    var selectedType by remember { mutableStateOf<String>("ALL") }
+    var selectedType by remember { mutableStateOf("ALL") }
     var onlyBookmarked by remember { mutableStateOf(false) }
     var readingMaterial by remember { mutableStateOf<StudyMaterialEntity?>(null) }
-    var showUploadDialog by remember { mutableStateOf(false) }
+    var editingMaterial by remember { mutableStateOf<StudyMaterialEntity?>(null) }
+    var showUploadSheet by remember { mutableStateOf(false) }
 
     val exportDocLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         val mat = readingMaterial
@@ -117,7 +117,7 @@ fun StudyMaterialScreen(
     Scaffold(
         floatingActionButton = {
             if (isStaff) {
-                FloatingActionButton(onClick = { showUploadDialog = true }) {
+                FloatingActionButton(onClick = { editingMaterial = null; showUploadSheet = true }) {
                     Icon(Icons.Rounded.Add, contentDescription = "Upload notes")
                 }
             }
@@ -134,7 +134,7 @@ fun StudyMaterialScreen(
             item {
                 SectionHeader(
                     title = "Digital Notes & Study Library",
-                    subtitle = "Organized by Course → Class → Subject → Chapter → Topic",
+                    subtitle = "Organized by Course → Subject → Chapter → Topic",
                     actionLabel = if (onlyBookmarked) "Show All" else "Bookmarks",
                     onActionClick = { onlyBookmarked = !onlyBookmarked }
                 )
@@ -170,7 +170,7 @@ fun StudyMaterialScreen(
                 items(visibleMaterials, key = { it.id }) { mat ->
                     val crsTitle = uiState.courses.firstOrNull { it.id == mat.courseId }?.title ?: mat.classLabel
                     val typeLabel = MaterialType.entries.firstOrNull { it.name == mat.materialType }?.label ?: mat.materialType
-                    PrimeCard {
+                    PrimeCard(onClick = { readingMaterial = mat }) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             StatusBadge(text = "$crsTitle → ${mat.subject}", tone = BadgeTone.PRIMARY)
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -182,6 +182,9 @@ fun StudyMaterialScreen(
                                     )
                                 }
                                 if (isStaff) {
+                                    IconButton(onClick = { editingMaterial = mat; showUploadSheet = true }) {
+                                        Icon(Icons.Rounded.Edit, contentDescription = "Edit material")
+                                    }
                                     IconButton(onClick = { onDeleteMaterial(mat) }) {
                                         Icon(Icons.Rounded.Delete, contentDescription = "Delete material")
                                     }
@@ -219,88 +222,144 @@ fun StudyMaterialScreen(
     }
 
     if (readingMaterial != null) {
-        val mat = readingMaterial!!
-        AlertDialog(
-            onDismissRequest = { readingMaterial = null },
-            title = { Text(mat.title) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatusBadge(text = "${mat.subject} • ${mat.chapter} • ${mat.topic}", tone = BadgeTone.GOLD)
-                    Text("Uploaded by ${mat.uploadedBy}", style = MaterialTheme.typography.labelSmall)
-                    Text(mat.contentSummary, style = MaterialTheme.typography.bodyMedium)
-                    Text("Document Reference: ${mat.attachmentLabel}", style = MaterialTheme.typography.labelMedium, color = RoyalBlue)
+        val mat = uiState.materials.firstOrNull { it.id == readingMaterial!!.id } ?: readingMaterial!!
+        PrimeBottomSheet(
+            title = mat.title,
+            subtitle = "${mat.subject} • ${mat.chapter} • ${mat.topic}",
+            onDismiss = { readingMaterial = null }
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatusBadge(text = "By ${mat.uploadedBy}", tone = BadgeTone.GOLD)
+                StatusBadge(text = "${mat.downloadCount} downloads", tone = BadgeTone.PRIMARY)
+            }
+            PrimeCard {
+                Text(mat.contentSummary, style = MaterialTheme.typography.bodyMedium)
+            }
+            Text("Attachment: ${mat.attachmentLabel}", style = MaterialTheme.typography.labelMedium, color = RoyalBlue)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = { onToggleBookmark(mat) },
+                    modifier = Modifier.weight(1f).height(48.dp)
+                ) {
+                    Icon(if (mat.isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (mat.isBookmarked) "Bookmarked" else "Bookmark")
                 }
-            },
-            confirmButton = {
-                Button(onClick = { exportDocLauncher.launch("${mat.attachmentLabel}.txt") }) {
-                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Download")
+                Button(
+                    onClick = { exportDocLauncher.launch("${mat.attachmentLabel}.txt") },
+                    modifier = Modifier.weight(1f).height(48.dp)
+                ) {
+                    Icon(Icons.Rounded.Download, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Save Copy")
                 }
-            },
-            dismissButton = { TextButton(onClick = { readingMaterial = null }) { Text("Close") } }
-        )
+            }
+        }
     }
 
-    if (showUploadDialog) {
-        var title by remember { mutableStateOf("") }
-        var courseId by remember { mutableStateOf(uiState.courses.firstOrNull()?.id ?: "crs_jee") }
-        var batchId by remember { mutableStateOf(uiState.batches.firstOrNull()?.id ?: "bat_jee_alpha") }
-        var subject by remember { mutableStateOf("Physics") }
-        var chapter by remember { mutableStateOf("Waves & Optics") }
-        var topic by remember { mutableStateOf("Interference") }
-        var summary by remember { mutableStateOf("") }
-        var attachment by remember { mutableStateOf("Study_Note.pdf") }
-        var matType by remember { mutableStateOf(MaterialType.PDF_NOTES) }
-        var published by remember { mutableStateOf(true) }
+    if (showUploadSheet) {
+        var title by remember { mutableStateOf(editingMaterial?.title.orEmpty()) }
+        var courseId by remember { mutableStateOf(editingMaterial?.courseId ?: uiState.courses.firstOrNull()?.id ?: "crs_jee") }
+        var batchId by remember { mutableStateOf(editingMaterial?.batchId ?: uiState.batches.firstOrNull()?.id ?: "bat_jee_alpha") }
+        var subject by remember { mutableStateOf(editingMaterial?.subject ?: "Physics") }
+        var chapter by remember { mutableStateOf(editingMaterial?.chapter ?: "Waves & Optics") }
+        var topic by remember { mutableStateOf(editingMaterial?.topic ?: "Interference") }
+        var summary by remember { mutableStateOf(editingMaterial?.contentSummary.orEmpty()) }
+        var attachment by remember { mutableStateOf(editingMaterial?.attachmentLabel ?: "Study_Note.pdf") }
+        var matType by remember {
+            mutableStateOf(MaterialType.entries.firstOrNull { it.name == editingMaterial?.materialType } ?: MaterialType.PDF_NOTES)
+        }
+        var published by remember { mutableStateOf(editingMaterial?.isPublished ?: true) }
         var typeExp by remember { mutableStateOf(false) }
+        var crsExp by remember { mutableStateOf(false) }
+        var batExp by remember { mutableStateOf(false) }
+        val matchingBatches = uiState.batches.filter { it.courseId == courseId }.ifEmpty { uiState.batches }
 
         val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) attachment = uri.lastPathSegment ?: "Picked_Document.pdf"
         }
 
-        AlertDialog(
-            onDismissRequest = { showUploadDialog = false },
-            title = { Text("Upload Study Material") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") })
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = subject, onValueChange = { subject = it }, label = { Text("Subject") }, modifier = Modifier.weight(1f))
-                        OutlinedTextField(value = chapter, onValueChange = { chapter = it }, label = { Text("Chapter") }, modifier = Modifier.weight(1f))
-                    }
-                    OutlinedTextField(value = topic, onValueChange = { topic = it }, label = { Text("Topic") })
-                    ExposedDropdownMenuBox(expanded = typeExp, onExpandedChange = { typeExp = !typeExp }) {
-                        OutlinedTextField(
-                            value = matType.label,
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("Material Type") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(typeExp) },
-                            modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                        )
-                        ExposedDropdownMenu(expanded = typeExp, onDismissRequest = { typeExp = false }) {
-                            MaterialType.entries.forEach { t ->
-                                DropdownMenuItem(text = { Text(t.label) }, onClick = { matType = t; typeExp = false })
+        PrimeBottomSheet(
+            title = if (editingMaterial == null) "Upload Study Material" else "Edit Study Material",
+            subtitle = "Assign course, batch, chapter notes & downloadable document",
+            onDismiss = { showUploadSheet = false }
+        ) {
+            OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Note Title *") }, modifier = Modifier.fillMaxWidth())
+            ExposedDropdownMenuBox(expanded = crsExp, onExpandedChange = { crsExp = !crsExp }) {
+                OutlinedTextField(
+                    value = uiState.courses.firstOrNull { it.id == courseId }?.title ?: "Select Course",
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Course") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(crsExp) },
+                    modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                )
+                ExposedDropdownMenu(expanded = crsExp, onDismissRequest = { crsExp = false }) {
+                    uiState.courses.forEach { crs ->
+                        DropdownMenuItem(
+                            text = { Text(crs.title) },
+                            onClick = {
+                                courseId = crs.id
+                                batchId = uiState.batches.firstOrNull { it.courseId == crs.id }?.id ?: batchId
+                                crsExp = false
                             }
-                        }
-                    }
-                    OutlinedTextField(value = summary, onValueChange = { summary = it }, label = { Text("Content Summary / Key Points") }, minLines = 3)
-                    OutlinedButton(onClick = { filePicker.launch(arrayOf("application/pdf", "image/*")) }) {
-                        Icon(Icons.Rounded.UploadFile, contentDescription = null)
-                        Text(" Attach PDF / Image ($attachment)")
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                        Text("Publish Immediately")
-                        Switch(checked = published, onCheckedChange = { published = it })
+                        )
                     }
                 }
-            },
-            confirmButton = {
-                Button(onClick = {
+            }
+            ExposedDropdownMenuBox(expanded = batExp, onExpandedChange = { batExp = !batExp }) {
+                OutlinedTextField(
+                    value = uiState.batches.firstOrNull { it.id == batchId }?.name ?: "Select Batch",
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Batch") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(batExp) },
+                    modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                )
+                ExposedDropdownMenu(expanded = batExp, onDismissRequest = { batExp = false }) {
+                    matchingBatches.forEach { b ->
+                        DropdownMenuItem(text = { Text(b.name) }, onClick = { batchId = b.id; batExp = false })
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = subject, onValueChange = { subject = it }, label = { Text("Subject") }, modifier = Modifier.weight(1f))
+                OutlinedTextField(value = chapter, onValueChange = { chapter = it }, label = { Text("Chapter") }, modifier = Modifier.weight(1f))
+            }
+            OutlinedTextField(value = topic, onValueChange = { topic = it }, label = { Text("Topic") }, modifier = Modifier.fillMaxWidth())
+            ExposedDropdownMenuBox(expanded = typeExp, onExpandedChange = { typeExp = !typeExp }) {
+                OutlinedTextField(
+                    value = matType.label,
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Material Type") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(typeExp) },
+                    modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                )
+                ExposedDropdownMenu(expanded = typeExp, onDismissRequest = { typeExp = false }) {
+                    MaterialType.entries.forEach { t ->
+                        DropdownMenuItem(text = { Text(t.label) }, onClick = { matType = t; typeExp = false })
+                    }
+                }
+            }
+            OutlinedTextField(value = summary, onValueChange = { summary = it }, label = { Text("Content Summary / Key Points") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+            OutlinedButton(
+                onClick = { filePicker.launch(arrayOf("application/pdf", "image/*")) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.UploadFile, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("Attach PDF / Image ($attachment)")
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                Text("Publish Immediately")
+                Switch(checked = published, onCheckedChange = { published = it })
+            }
+            Button(
+                onClick = {
                     onSaveMaterial(
                         StudyMaterialEntity(
-                            id = "mat_${UUID.randomUUID().toString().take(6)}",
+                            id = editingMaterial?.id ?: "mat_${UUID.randomUUID().toString().take(6)}",
                             title = title.ifBlank { "$subject Notes" },
                             courseId = courseId,
                             classLabel = uiState.courses.firstOrNull { it.id == courseId }?.title ?: "Course",
@@ -312,17 +371,22 @@ fun StudyMaterialScreen(
                             contentSummary = summary.ifBlank { "Comprehensive lecture notes and solved examples." },
                             attachmentLabel = attachment,
                             isPublished = published,
-                            uploadedBy = uiState.currentUser?.fullName ?: "Faculty"
+                            isBookmarked = editingMaterial?.isBookmarked ?: false,
+                            downloadCount = editingMaterial?.downloadCount ?: 0,
+                            uploadedBy = editingMaterial?.uploadedBy ?: uiState.currentUser?.fullName ?: "Faculty"
                         )
                     )
-                    showUploadDialog = false
-                }) { Text("Save Note") }
-            },
-            dismissButton = { TextButton(onClick = { showUploadDialog = false }) { Text("Cancel") } }
-        )
+                    showUploadSheet = false
+                },
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+            ) {
+                Text(if (editingMaterial == null) "Publish Study Material" else "Save Changes")
+            }
+        }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AssignmentScreen(
     uiState: PrimeUiState,
@@ -339,14 +403,14 @@ fun AssignmentScreen(
         uiState.assignments.filter { it.courseId == student?.courseId || it.batchId in myBatches }
     }
 
-    var showCreateDialog by remember { mutableStateOf(false) }
+    var showCreateSheet by remember { mutableStateOf(false) }
     var submittingAssignment by remember { mutableStateOf<AssignmentEntity?>(null) }
     var reviewingSubmission by remember { mutableStateOf<AssignmentSubmissionEntity?>(null) }
 
     Scaffold(
         floatingActionButton = {
             if (isStaff) {
-                FloatingActionButton(onClick = { showCreateDialog = true }) {
+                FloatingActionButton(onClick = { showCreateSheet = true }) {
                     Icon(Icons.Rounded.Add, contentDescription = "Create assignment")
                 }
             }
@@ -363,66 +427,78 @@ fun AssignmentScreen(
             item {
                 SectionHeader(
                     title = "Assignments & Homework",
-                    subtitle = if (isStaff) "Create assignments and review student submissions" else "Track deadlines, upload work, and view teacher feedback"
+                    subtitle = if (isStaff) "Create homework sheets and grade student submissions" else "Track deadlines, upload work, and view teacher feedback"
                 )
             }
-            items(visibleAssignments, key = { it.id }) { asg ->
-                val allSubs = uiState.submissions.filter { it.assignmentId == asg.id }
-                val mySub = allSubs.firstOrNull { it.studentId == student?.id }
-                val statusLabel = mySub?.status ?: SubmissionStatus.PENDING.name
-                val tone = when (statusLabel) {
-                    SubmissionStatus.REVIEWED.name -> BadgeTone.SUCCESS
-                    SubmissionStatus.SUBMITTED.name -> BadgeTone.PRIMARY
-                    SubmissionStatus.LATE.name -> BadgeTone.ERROR
-                    else -> BadgeTone.WARNING
+            if (visibleAssignments.isEmpty()) {
+                item {
+                    EmptyStateView(
+                        title = "No Assignments Posted",
+                        message = "New homework sheets and practice sets for your batch will appear here."
+                    )
                 }
-
-                PrimeCard {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        StatusBadge(text = "${asg.subject} • ${asg.chapter}", tone = BadgeTone.PRIMARY)
-                        if (!isStaff) {
-                            StatusBadge(text = statusLabel, tone = tone)
-                        } else {
-                            StatusBadge(text = "${allSubs.size} Submissions", tone = BadgeTone.GOLD)
-                        }
+            } else {
+                items(visibleAssignments, key = { it.id }) { asg ->
+                    val allSubs = uiState.submissions.filter { it.assignmentId == asg.id }
+                    val mySub = allSubs.firstOrNull { it.studentId == student?.id }
+                    val statusLabel = mySub?.status ?: SubmissionStatus.PENDING.name
+                    val tone = when (statusLabel) {
+                        SubmissionStatus.REVIEWED.name -> BadgeTone.SUCCESS
+                        SubmissionStatus.SUBMITTED.name -> BadgeTone.PRIMARY
+                        SubmissionStatus.LATE.name -> BadgeTone.ERROR
+                        else -> BadgeTone.WARNING
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Text(asg.title, style = MaterialTheme.typography.titleMedium)
-                    Text(asg.instructions, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(6.dp))
-                    Text("Due: ${asg.dueDate} • Max Marks: ${asg.maxMarks} • Ref: ${asg.referenceDocName}", style = MaterialTheme.typography.labelSmall, color = RoyalBlue)
 
-                    if (mySub != null) {
+                    PrimeCard {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            StatusBadge(text = "${asg.subject} • ${asg.chapter}", tone = BadgeTone.PRIMARY)
+                            if (!isStaff) {
+                                StatusBadge(text = statusLabel, tone = tone)
+                            } else {
+                                StatusBadge(text = "${allSubs.size} Submissions", tone = BadgeTone.GOLD)
+                            }
+                        }
                         Spacer(Modifier.height(8.dp))
-                        Text("Submission: ${mySub.attachmentName}", style = MaterialTheme.typography.bodySmall)
-                        if (mySub.status == SubmissionStatus.REVIEWED.name) {
-                            Text("Marks: ${mySub.marksAwarded}/${asg.maxMarks} • Feedback: ${mySub.feedback}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
+                        Text(asg.title, style = MaterialTheme.typography.titleMedium)
+                        Text(asg.instructions, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(6.dp))
+                        Text("Due: ${asg.dueDate} • Max Marks: ${asg.maxMarks} • Ref: ${asg.referenceDocName}", style = MaterialTheme.typography.labelSmall, color = RoyalBlue)
 
-                    if (role == UserRole.STUDENT && mySub == null) {
-                        Spacer(Modifier.height(8.dp))
-                        Button(onClick = { submittingAssignment = asg }) {
-                            Text("Submit Answer / File")
+                        if (mySub != null) {
+                            Spacer(Modifier.height(8.dp))
+                            Text("Submitted File: ${mySub.attachmentName}", style = MaterialTheme.typography.bodySmall)
+                            if (mySub.answerText.isNotBlank()) {
+                                Text("Notes: ${mySub.answerText}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (mySub.status == SubmissionStatus.REVIEWED.name) {
+                                Text("Marks: ${mySub.marksAwarded}/${asg.maxMarks} • Feedback: ${mySub.feedback}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            }
                         }
-                    }
 
-                    if (isStaff && allSubs.isNotEmpty()) {
-                        Spacer(Modifier.height(10.dp))
-                        allSubs.forEach { sub ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("${sub.studentName} (${sub.status})", style = MaterialTheme.typography.labelMedium)
-                                    Text(sub.answerText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                OutlinedButton(onClick = { reviewingSubmission = sub }) {
-                                    Text(if (sub.status == SubmissionStatus.REVIEWED.name) "${sub.marksAwarded}/${asg.maxMarks}" else "Evaluate")
+                        if (role == UserRole.STUDENT && mySub == null) {
+                            Spacer(Modifier.height(10.dp))
+                            Button(onClick = { submittingAssignment = asg }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Submit Answer / File")
+                            }
+                        }
+
+                        if (isStaff && allSubs.isNotEmpty()) {
+                            Spacer(Modifier.height(10.dp))
+                            allSubs.forEach { sub ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("${sub.studentName} (${sub.status})", style = MaterialTheme.typography.labelMedium)
+                                        Text(sub.answerText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    OutlinedButton(onClick = { reviewingSubmission = sub }) {
+                                        Text(if (sub.status == SubmissionStatus.REVIEWED.name) "${sub.marksAwarded}/${asg.maxMarks}" else "Evaluate")
+                                    }
                                 }
                             }
                         }
@@ -432,39 +508,79 @@ fun AssignmentScreen(
         }
     }
 
-    if (showCreateDialog) {
+    if (showCreateSheet) {
         var title by remember { mutableStateOf("") }
+        var courseId by remember { mutableStateOf(uiState.courses.firstOrNull()?.id ?: "crs_jee") }
+        var batchId by remember { mutableStateOf(uiState.batches.firstOrNull()?.id ?: "bat_jee_alpha") }
         var subject by remember { mutableStateOf("Physics") }
         var chapter by remember { mutableStateOf("Current Electricity") }
         var instructions by remember { mutableStateOf("") }
         var dueDate by remember { mutableStateOf("2026-12-24") }
         var maxMarks by remember { mutableStateOf("25") }
+        var crsExp by remember { mutableStateOf(false) }
+        var batExp by remember { mutableStateOf(false) }
+        val matchingBatches = uiState.batches.filter { it.courseId == courseId }.ifEmpty { uiState.batches }
 
-        AlertDialog(
-            onDismissRequest = { showCreateDialog = false },
-            title = { Text("Create Assignment") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") })
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = subject, onValueChange = { subject = it }, label = { Text("Subject") }, modifier = Modifier.weight(1f))
-                        OutlinedTextField(value = chapter, onValueChange = { chapter = it }, label = { Text("Chapter") }, modifier = Modifier.weight(1f))
-                    }
-                    OutlinedTextField(value = instructions, onValueChange = { instructions = it }, label = { Text("Instructions") }, minLines = 3)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = dueDate, onValueChange = { dueDate = it }, label = { Text("Due Date") }, modifier = Modifier.weight(1f))
-                        OutlinedTextField(value = maxMarks, onValueChange = { maxMarks = it }, label = { Text("Max Marks") }, modifier = Modifier.weight(0.7f))
+        PrimeBottomSheet(
+            title = "Create Assignment",
+            subtitle = "Assign homework to a specific course and batch",
+            onDismiss = { showCreateSheet = false }
+        ) {
+            OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Assignment Title *") }, modifier = Modifier.fillMaxWidth())
+            ExposedDropdownMenuBox(expanded = crsExp, onExpandedChange = { crsExp = !crsExp }) {
+                OutlinedTextField(
+                    value = uiState.courses.firstOrNull { it.id == courseId }?.title ?: "Select Course",
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Course") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(crsExp) },
+                    modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                )
+                ExposedDropdownMenu(expanded = crsExp, onDismissRequest = { crsExp = false }) {
+                    uiState.courses.forEach { crs ->
+                        DropdownMenuItem(
+                            text = { Text(crs.title) },
+                            onClick = {
+                                courseId = crs.id
+                                batchId = uiState.batches.firstOrNull { it.courseId == crs.id }?.id ?: batchId
+                                crsExp = false
+                            }
+                        )
                     }
                 }
-            },
-            confirmButton = {
-                Button(onClick = {
+            }
+            ExposedDropdownMenuBox(expanded = batExp, onExpandedChange = { batExp = !batExp }) {
+                OutlinedTextField(
+                    value = uiState.batches.firstOrNull { it.id == batchId }?.name ?: "Select Batch",
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Batch") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(batExp) },
+                    modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                )
+                ExposedDropdownMenu(expanded = batExp, onDismissRequest = { batExp = false }) {
+                    matchingBatches.forEach { b ->
+                        DropdownMenuItem(text = { Text(b.name) }, onClick = { batchId = b.id; batExp = false })
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = subject, onValueChange = { subject = it }, label = { Text("Subject") }, modifier = Modifier.weight(1f))
+                OutlinedTextField(value = chapter, onValueChange = { chapter = it }, label = { Text("Chapter") }, modifier = Modifier.weight(1f))
+            }
+            OutlinedTextField(value = instructions, onValueChange = { instructions = it }, label = { Text("Instructions") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PrimeDatePickerField(label = "Due Date", value = dueDate, onDateSelected = { dueDate = it }, modifier = Modifier.weight(1.1f))
+                OutlinedTextField(value = maxMarks, onValueChange = { maxMarks = it }, label = { Text("Max Marks") }, modifier = Modifier.weight(0.7f))
+            }
+            Button(
+                onClick = {
                     onSaveAssignment(
                         AssignmentEntity(
                             id = "asg_${UUID.randomUUID().toString().take(6)}",
                             title = title.ifBlank { "$subject Practice Sheet" },
-                            courseId = uiState.courses.firstOrNull()?.id ?: "crs_jee",
-                            batchId = uiState.batches.firstOrNull()?.id ?: "bat_jee_alpha",
+                            courseId = courseId,
+                            batchId = batchId,
                             subject = subject,
                             chapter = chapter,
                             instructions = instructions.ifBlank { "Complete and submit before deadline." },
@@ -474,11 +590,13 @@ fun AssignmentScreen(
                             teacherId = uiState.currentUser?.id.orEmpty()
                         )
                     )
-                    showCreateDialog = false
-                }) { Text("Publish") }
-            },
-            dismissButton = { TextButton(onClick = { showCreateDialog = false }) { Text("Cancel") } }
-        )
+                    showCreateSheet = false
+                },
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+            ) {
+                Text("Publish Assignment")
+            }
+        }
     }
 
     if (submittingAssignment != null) {
@@ -491,54 +609,68 @@ fun AssignmentScreen(
             if (uri != null) attachmentName = uri.lastPathSegment ?: "Homework.pdf"
         }
 
-        AlertDialog(
-            onDismissRequest = { submittingAssignment = null },
-            title = { Text("Submit: ${submittingAssignment!!.title}") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = answerText, onValueChange = { answerText = it }, label = { Text("Answer / Submission Notes") }, minLines = 3)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-                            Text("Attach Photo")
-                        }
-                        OutlinedButton(onClick = { docPicker.launch(arrayOf("application/pdf")) }) {
-                            Text("Attach PDF")
-                        }
-                    }
-                    Text("Selected file: $attachmentName", style = MaterialTheme.typography.labelSmall)
+        PrimeBottomSheet(
+            title = "Submit Assignment",
+            subtitle = submittingAssignment!!.title,
+            onDismiss = { submittingAssignment = null }
+        ) {
+            OutlinedTextField(
+                value = answerText,
+                onValueChange = { answerText = it },
+                label = { Text("Answer / Submission Notes") },
+                minLines = 3,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Attach Photo")
                 }
-            },
-            confirmButton = {
-                Button(onClick = {
+                OutlinedButton(
+                    onClick = { docPicker.launch(arrayOf("application/pdf")) },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Attach PDF")
+                }
+            }
+            Text("Selected file: $attachmentName", style = MaterialTheme.typography.labelMedium, color = RoyalBlue)
+            Button(
+                onClick = {
                     onSubmitAssignment(submittingAssignment!!, answerText, attachmentName)
                     submittingAssignment = null
-                }) { Text("Submit Work") }
-            },
-            dismissButton = { TextButton(onClick = { submittingAssignment = null }) { Text("Cancel") } }
-        )
+                },
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+            ) {
+                Text("Submit Work")
+            }
+        }
     }
 
     if (reviewingSubmission != null) {
         val sub = reviewingSubmission!!
         var marks by remember { mutableStateOf(sub.marksAwarded.toString()) }
         var feedback by remember { mutableStateOf(sub.feedback) }
-        AlertDialog(
-            onDismissRequest = { reviewingSubmission = null },
-            title = { Text("Evaluate ${sub.studentName}") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(sub.answerText, style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(value = marks, onValueChange = { marks = it }, label = { Text("Marks Awarded") })
-                    OutlinedTextField(value = feedback, onValueChange = { feedback = it }, label = { Text("Teacher Feedback") }, minLines = 2)
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
+        PrimeBottomSheet(
+            title = "Evaluate Submission",
+            subtitle = "${sub.studentName} • ${sub.attachmentName}",
+            onDismiss = { reviewingSubmission = null }
+        ) {
+            PrimeCard {
+                Text(sub.answerText.ifBlank { "No text notes provided." }, style = MaterialTheme.typography.bodyMedium)
+            }
+            OutlinedTextField(value = marks, onValueChange = { marks = it }, label = { Text("Marks Awarded") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = feedback, onValueChange = { feedback = it }, label = { Text("Teacher Feedback") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+            Button(
+                onClick = {
                     onReviewSubmission(sub, marks.toIntOrNull() ?: 0, feedback)
                     reviewingSubmission = null
-                }) { Text("Save Review") }
-            },
-            dismissButton = { TextButton(onClick = { reviewingSubmission = null }) { Text("Cancel") } }
-        )
+                },
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+            ) {
+                Text("Save Review & Marks")
+            }
+        }
     }
 }

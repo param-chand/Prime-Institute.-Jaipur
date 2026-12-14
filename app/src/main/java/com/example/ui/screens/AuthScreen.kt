@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,8 +11,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -21,9 +22,9 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +35,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,22 +48,25 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.data.model.UserRole
+import com.example.ui.components.PrimeBottomSheet
 import com.example.ui.components.PrimeBrandMark
 import com.example.ui.components.PrimeCard
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun AuthScreen(
     onBackToPublic: () -> Unit,
     onLogin: (identifier: String, password: String, role: UserRole, onError: (String) -> Unit) -> Unit,
     onResetPassword: (identifier: String, newPassword: String, onDone: (Boolean, String) -> Unit) -> Unit
 ) {
+    BackHandler { onBackToPublic() }
+
     var selectedRole by remember { mutableStateOf(UserRole.STUDENT) }
     var identifier by remember { mutableStateOf("aarav.sharma@student.prime.in") }
     var password by remember { mutableStateOf("Prime@2026") }
     var passwordVisible by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
-    var showForgotDialog by remember { mutableStateOf(false) }
+    var showForgotSheet by remember { mutableStateOf(false) }
 
     fun applyQuickDemo(role: UserRole) {
         selectedRole = role
@@ -75,39 +80,40 @@ fun AuthScreen(
         password = "Prime@2026"
     }
 
-    Scaffold { innerPadding ->
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Account Sign In") },
+                navigationIcon = {
+                    IconButton(onClick = onBackToPublic) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
+                }
+            )
+        }
+    ) { innerPadding ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .safeDrawingPadding(),
-            contentAlignment = Alignment.Center
+                .imePadding(),
+            contentAlignment = Alignment.TopCenter
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 520.dp)
                     .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    TextButton(onClick = onBackToPublic) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back to public portal")
-                        Text(" Public Site")
-                    }
-                    PrimeBrandMark(compact = true)
-                }
+                PrimeBrandMark()
 
                 PrimeCard {
-                    Text("Sign In to Prime Portal", style = MaterialTheme.typography.headlineMedium)
+                    Text("Choose Your Role", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Select your role and authenticate using your registered email or mobile number.",
+                        "Sign in with your registered email or mobile number.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -179,7 +185,7 @@ fun AuthScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End
                     ) {
-                        TextButton(onClick = { showForgotDialog = true }) {
+                        TextButton(onClick = { showForgotSheet = true }) {
                             Text("Forgot / Reset Password?")
                         }
                     }
@@ -200,10 +206,10 @@ fun AuthScreen(
                 }
 
                 PrimeCard {
-                    Text("Quick Role Access (Seeded Accounts)", style = MaterialTheme.typography.titleSmall)
-                    Spacer(Modifier.height(6.dp))
+                    Text("Quick Switch Accounts", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(4.dp))
                     Text(
-                        "Tap any role below to fill verified local credentials (Default password: Prime@2026):",
+                        "Tap a role to prefill its active demo credentials (Prime@2026):",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -224,25 +230,34 @@ fun AuthScreen(
         }
     }
 
-    if (showForgotDialog) {
+    if (showForgotSheet) {
         var resetId by remember { mutableStateOf(identifier) }
         var newPass by remember { mutableStateOf("") }
         var resetStatus by remember { mutableStateOf<String?>(null) }
-        AlertDialog(
-            onDismissRequest = { showForgotDialog = false },
-            title = { Text("Reset Password") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Enter your registered email or mobile number and choose a new password.", style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(value = resetId, onValueChange = { resetId = it }, label = { Text("Email / Mobile") }, singleLine = true)
-                    OutlinedTextField(value = newPass, onValueChange = { newPass = it }, label = { Text("New Password (min 6 chars)") }, singleLine = true)
-                    if (resetStatus != null) {
-                        Text(resetStatus!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                    }
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
+        PrimeBottomSheet(
+            title = "Reset Password",
+            subtitle = "Update password for your registered email or mobile",
+            onDismiss = { showForgotSheet = false }
+        ) {
+            OutlinedTextField(
+                value = resetId,
+                onValueChange = { resetId = it },
+                label = { Text("Email / Mobile") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = newPass,
+                onValueChange = { newPass = it },
+                label = { Text("New Password (min 6 chars)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (resetStatus != null) {
+                Text(resetStatus!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            }
+            Button(
+                onClick = {
                     onResetPassword(resetId, newPass) { ok, msg ->
                         resetStatus = msg
                         if (ok) {
@@ -250,15 +265,11 @@ fun AuthScreen(
                             password = newPass
                         }
                     }
-                }) {
-                    Text("Update Password")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showForgotDialog = false }) {
-                    Text("Close")
-                }
+                },
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+            ) {
+                Text("Update Password")
             }
-        )
+        }
     }
 }

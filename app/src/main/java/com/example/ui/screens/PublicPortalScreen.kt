@@ -1,22 +1,35 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -26,11 +39,9 @@ import androidx.compose.material.icons.rounded.AssignmentTurnedIn
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Email
-import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.School
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -41,12 +52,14 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -56,22 +69,28 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.AdmissionEntity
+import com.example.data.model.CourseEntity
 import com.example.data.model.UserRole
 import com.example.ui.components.AvatarBadge
 import com.example.ui.components.BadgeTone
+import com.example.ui.components.FilterChipRow
+import com.example.ui.components.PrimeBottomSheet
 import com.example.ui.components.PrimeBrandMark
 import com.example.ui.components.PrimeCard
+import com.example.ui.components.PrimeDatePickerField
+import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusBadge
 import com.example.ui.state.PrimeUiState
 import com.example.ui.theme.MutedGold
@@ -79,6 +98,11 @@ import com.example.ui.theme.NavyDeep
 import com.example.ui.theme.NavyPrimary
 import com.example.ui.theme.RoyalBlue
 import com.example.ui.theme.SuccessGreen
+
+private data class WelcomeTab(
+    val label: String,
+    val icon: ImageVector
+)
 
 @Composable
 fun PublicPortalScreen(
@@ -98,19 +122,28 @@ fun PublicPortalScreen(
         onResult: (Result<AdmissionEntity>) -> Unit
     ) -> Unit
 ) {
-    val tabs = listOf("Home", "Courses", "Faculty", "Results", "Admission", "Contact")
+    val tabs = remember {
+        listOf(
+            WelcomeTab("Explore", Icons.Rounded.Explore),
+            WelcomeTab("Programs", Icons.Rounded.School),
+            WelcomeTab("Toppers", Icons.Rounded.Verified),
+            WelcomeTab("Admit", Icons.Rounded.AssignmentTurnedIn)
+        )
+    }
     var selectedTab by remember { mutableIntStateOf(0) }
+    var preselectedCourseId by remember { mutableStateOf(uiState.courses.firstOrNull()?.id ?: "crs_jee") }
 
-    Scaffold(
-        topBar = {
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 2.dp
-            ) {
-                Column(modifier = Modifier.statusBarsPadding()) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isWide = maxWidth >= 600.dp
+
+        Scaffold(
+            contentWindowInsets = WindowInsets.navigationBars,
+            topBar = {
+                Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .statusBarsPadding()
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -119,67 +152,101 @@ fun PublicPortalScreen(
                         Button(
                             onClick = onOpenLogin,
                             modifier = Modifier.testTag("public_login_button"),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                            shape = RoundedCornerShape(999.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.Login, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Portal Login")
+                            Text("Sign In")
                         }
                     }
-                    ScrollableTabRow(
-                        selectedTabIndex = selectedTab,
-                        edgePadding = 16.dp,
-                        containerColor = MaterialTheme.colorScheme.surface
-                    ) {
-                        tabs.forEachIndexed { idx, title ->
-                            Tab(
+                }
+            },
+            bottomBar = {
+                if (!isWide) {
+                    NavigationBar(windowInsets = WindowInsets.navigationBars) {
+                        tabs.forEachIndexed { idx, tab ->
+                            NavigationBarItem(
                                 selected = selectedTab == idx,
                                 onClick = { selectedTab = idx },
-                                text = {
-                                    Text(
-                                        text = title,
-                                        style = MaterialTheme.typography.labelLarge
-                                    )
+                                icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                label = { Text(tab.label, maxLines = 1) }
+                            )
+                        }
+                    }
+                }
+            }
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                if (isWide) {
+                    NavigationRail(modifier = Modifier.fillMaxHeight()) {
+                        Spacer(Modifier.height(8.dp))
+                        tabs.forEachIndexed { idx, tab ->
+                            NavigationRailItem(
+                                selected = selectedTab == idx,
+                                onClick = { selectedTab = idx },
+                                icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                label = { Text(tab.label) }
+                            )
+                        }
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    AnimatedContent(
+                        targetState = selectedTab,
+                        transitionSpec = {
+                            fadeIn(animationSpec = tween(200)) togetherWith fadeOut(animationSpec = tween(150))
+                        },
+                        label = "welcome_tab_transition"
+                    ) { tabIdx ->
+                        when (tabIdx) {
+                            0 -> ExploreAppHome(
+                                uiState = uiState,
+                                onExploreCourses = { selectedTab = 1 },
+                                onApplyAdmission = { selectedTab = 3 },
+                                onOpenLogin = onOpenLogin
+                            )
+                            1 -> ProgramsDirectorySection(
+                                uiState = uiState,
+                                onApplyForCourse = { crsId ->
+                                    preselectedCourseId = crsId
+                                    selectedTab = 3
                                 }
+                            )
+                            2 -> ToppersAndFacultySection(uiState = uiState)
+                            else -> NativeAdmissionSection(
+                                uiState = uiState,
+                                initialCourseId = preselectedCourseId,
+                                onSubmitAdmission = onSubmitAdmission
                             )
                         }
                     }
                 }
             }
         }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            contentAlignment = Alignment.TopCenter
-        ) {
-            when (selectedTab) {
-                0 -> PublicHomeSection(
-                    uiState = uiState,
-                    onExploreCourses = { selectedTab = 1 },
-                    onApplyAdmission = { selectedTab = 4 },
-                    onOpenLogin = onOpenLogin
-                )
-                1 -> PublicCoursesSection(uiState = uiState, onApply = { selectedTab = 4 })
-                2 -> PublicFacultySection(uiState = uiState)
-                3 -> PublicResultsSection(uiState = uiState)
-                4 -> PublicAdmissionSection(uiState = uiState, onSubmitAdmission = onSubmitAdmission)
-                else -> PublicContactSection(uiState = uiState, onOpenLogin = onOpenLogin)
-            }
-        }
     }
 }
 
 @Composable
-private fun PublicHomeSection(
+private fun ExploreAppHome(
     uiState: PrimeUiState,
     onExploreCourses: () -> Unit,
     onApplyAdmission: () -> Unit,
     onOpenLogin: () -> Unit
 ) {
     val activeStudents = uiState.users.count { it.role == UserRole.STUDENT.name && it.isActive }
-    val teachersCount = uiState.users.count { it.role == UserRole.TEACHER.name }
+    val teachers = uiState.users.filter { it.role == UserRole.TEACHER.name && it.isActive }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -189,14 +256,15 @@ private fun PublicHomeSection(
     ) {
         item {
             Surface(
-                shape = MaterialTheme.shapes.large,
-                color = NavyPrimary
+                shape = RoundedCornerShape(22.dp),
+                color = NavyPrimary,
+                shadowElevation = 3.dp
             ) {
                 Column {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(190.dp)
+                            .height(175.dp)
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.img_hero_campus),
@@ -209,7 +277,7 @@ private fun PublicHomeSection(
                                 .fillMaxSize()
                                 .background(
                                     Brush.verticalGradient(
-                                        colors = listOf(Color.Transparent, NavyDeep.copy(alpha = 0.9f))
+                                        colors = listOf(Color.Transparent, NavyDeep.copy(alpha = 0.92f))
                                     )
                                 )
                         )
@@ -218,37 +286,39 @@ private fun PublicHomeSection(
                                 .align(Alignment.BottomStart)
                                 .padding(16.dp)
                         ) {
-                            StatusBadge(text = "ACADEMIC SESSION ${uiState.settings.academicSession}", tone = BadgeTone.GOLD)
+                            StatusBadge(text = "SESSION ${uiState.settings.academicSession}", tone = BadgeTone.GOLD)
                             Spacer(Modifier.height(6.dp))
                             Text(
                                 text = "Learn Today. Lead Tomorrow.",
-                                style = MaterialTheme.typography.headlineMedium,
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
                                 color = Color.White
                             )
                         }
                     }
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "PRIME INSTITUTE delivers structured coaching across Class 11–12 Science & Commerce, IIT-JEE, NEET, CA Foundation, and CUET with live analytics, proctored online exams, and faculty mentorship.",
+                            text = "All-in-one coaching companion for live classes, proctored tests, chapter notes, attendance & parent tracking.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color.White.copy(alpha = 0.88f)
                         )
                         Spacer(Modifier.height(14.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Button(
-                                onClick = onApplyAdmission,
-                                modifier = Modifier.testTag("hero_apply_button"),
+                                onClick = onOpenLogin,
+                                modifier = Modifier.weight(1f),
                                 colors = ButtonDefaults.buttonColors(containerColor = MutedGold, contentColor = NavyDeep)
                             ) {
-                                Text("Apply Now", fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.width(6.dp))
-                                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Text("Open Batch Login", fontWeight = FontWeight.Bold, maxLines = 1)
                             }
                             OutlinedButton(
-                                onClick = onOpenLogin,
+                                onClick = onApplyAdmission,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("hero_apply_button"),
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
                             ) {
-                                Text("Student / Staff Login")
+                                Text("New Admission", maxLines = 1)
                             }
                         }
                     }
@@ -258,30 +328,59 @@ private fun PublicHomeSection(
 
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PrimeCard(modifier = Modifier.weight(1f)) {
+                PrimeCard(modifier = Modifier.weight(1f), onClick = onExploreCourses) {
                     Text("${uiState.courses.size}", style = MaterialTheme.typography.headlineMedium, color = NavyPrimary)
-                    Text("Specialized Programs", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Courses", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 PrimeCard(modifier = Modifier.weight(1f)) {
-                    Text("$teachersCount", style = MaterialTheme.typography.headlineMedium, color = RoyalBlue)
-                    Text("Expert Faculty", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${teachers.size}", style = MaterialTheme.typography.headlineMedium, color = RoyalBlue)
+                    Text("Mentors", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 PrimeCard(modifier = Modifier.weight(1f)) {
                     Text("$activeStudents+", style = MaterialTheme.typography.headlineMedium, color = SuccessGreen)
-                    Text("Active Scholars", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Scholars", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+
+        item {
+            SectionHeader(
+                title = "Faculty Mentors",
+                subtitle = "Swipe to meet our subject heads"
+            )
+        }
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(teachers, key = { it.id }) { teacher ->
+                    PrimeCard(modifier = Modifier.width(240.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            AvatarBadge(name = teacher.fullName, bgColor = NavyPrimary, size = 44.dp)
+                            Column {
+                                Text(teacher.fullName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                StatusBadge(text = teacher.code, tone = BadgeTone.PRIMARY)
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = teacher.qualificationOrBio.ifBlank { "Senior Subject Faculty" },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
 
         item {
             PrimeCard {
-                Text("Why Choose Prime Institute", style = MaterialTheme.typography.titleLarge)
-                Spacer(Modifier.height(10.dp))
+                Text("Coaching Features", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(8.dp))
                 val pillars = listOf(
-                    "Full-spectrum online examination engine with 7 question types & rank analytics",
-                    "Curated PDF & handwritten chapter notes organized by Course → Subject → Topic",
-                    "Transparent parent portal with live attendance, test trends, and fee receipts",
-                    "Small mentor-led batches across Science, Commerce, JEE, NEET, CA & CUET"
+                    "Proctored online tests with 7 question types & rank cards",
+                    "Course → Subject → Chapter digital notes & formula sheets",
+                    "Live batch attendance register, timetable & fee receipts"
                 )
                 pillars.forEach { item ->
                     Row(
@@ -290,14 +389,14 @@ private fun PublicHomeSection(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(18.dp))
-                        Text(item, style = MaterialTheme.typography.bodyMedium)
+                        Text(item, style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
                 OutlinedButton(onClick = onExploreCourses, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Rounded.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Explore All 8 Courses & Syllabi")
+                    Text("Browse All ${uiState.courses.size} Programs")
+                    Spacer(Modifier.width(6.dp))
+                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
             }
         }
@@ -305,31 +404,65 @@ private fun PublicHomeSection(
         if (uiState.notices.isNotEmpty()) {
             item {
                 PrimeCard {
-                    Text("Public Notice Board", style = MaterialTheme.typography.titleLarge)
+                    SectionHeader("Latest Campus Announcements")
                     Spacer(Modifier.height(8.dp))
                     uiState.notices.take(3).forEach { notice ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 6.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(notice.title, style = MaterialTheme.typography.titleSmall)
-                                Text(notice.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(notice.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                                StatusBadge(text = notice.publishDate, tone = if (notice.isPinned) BadgeTone.GOLD else BadgeTone.NEUTRAL)
                             }
-                            StatusBadge(text = notice.publishDate, tone = if (notice.isPinned) BadgeTone.GOLD else BadgeTone.NEUTRAL)
+                            Text(notice.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
+                }
+            }
+        }
+
+        item {
+            PrimeCard {
+                Text("Campus Helpdesk", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = RoyalBlue, modifier = Modifier.size(18.dp))
+                    Text(uiState.settings.address, style = MaterialTheme.typography.bodySmall)
+                }
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.Call, contentDescription = null, tint = RoyalBlue, modifier = Modifier.size(18.dp))
+                    Text(uiState.settings.contactPhone, style = MaterialTheme.typography.bodySmall)
+                }
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.Email, contentDescription = null, tint = RoyalBlue, modifier = Modifier.size(18.dp))
+                    Text(uiState.settings.contactEmail, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PublicCoursesSection(uiState: PrimeUiState, onApply: () -> Unit) {
+private fun ProgramsDirectorySection(
+    uiState: PrimeUiState,
+    onApplyForCourse: (String) -> Unit
+) {
+    var filter by remember { mutableStateOf("All") }
+    var selectedCourse by remember { mutableStateOf<CourseEntity?>(null) }
+
+    val filtered = uiState.courses.filter { crs ->
+        when (filter) {
+            "Boards" -> crs.title.contains("Class 11") || crs.title.contains("Class 12")
+            "Competitive" -> !crs.title.contains("Class 11") && !crs.title.contains("Class 12")
+            else -> true
+        }
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -338,74 +471,94 @@ private fun PublicCoursesSection(uiState: PrimeUiState, onApply: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text("Academic Programs (${uiState.courses.size})", style = MaterialTheme.typography.headlineMedium)
-            Text("Comprehensive board and competitive coaching tracks.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SectionHeader("Academic Programs", subtitle = "Tap any course to inspect batches and syllabus")
         }
-        items(uiState.courses, key = { it.id }) { course ->
-            PrimeCard {
+        item {
+            FilterChipRow(
+                items = listOf("All", "Boards", "Competitive"),
+                selected = filter,
+                labelProvider = { it },
+                onSelect = { filter = it }
+            )
+        }
+        items(filtered, key = { it.id }) { course ->
+            PrimeCard(onClick = { selectedCourse = course }) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
                         StatusBadge(text = "Track ${course.code}", tone = BadgeTone.GOLD)
                         Text(course.title, style = MaterialTheme.typography.titleMedium)
                     }
-                    Text("₹${course.baseFee.toInt()}", style = MaterialTheme.typography.titleSmall, color = RoyalBlue)
+                    Text("₹${course.baseFee.toInt()}", style = MaterialTheme.typography.titleSmall, color = RoyalBlue, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(course.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
-                Text("Subjects: ${course.subjectsCsv.replace(",", " • ")}", style = MaterialTheme.typography.labelMedium, color = NavyPrimary)
-                Spacer(Modifier.height(8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    course.subjectsCsv.split(",").map { it.trim() }.filter { it.isNotBlank() }.forEach { subj ->
+                        StatusBadge(text = subj, tone = BadgeTone.PRIMARY)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("Duration: ${course.durationLabel}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedButton(onClick = onApply, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
+                    Button(
+                        onClick = { onApplyForCourse(course.id) },
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
                         Text("Apply")
                     }
                 }
             }
         }
     }
-}
 
-@Composable
-private fun PublicFacultySection(uiState: PrimeUiState) {
-    val faculty = uiState.users.filter { it.role == UserRole.TEACHER.name && it.isActive }
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .widthIn(max = 840.dp),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            Text("Distinguished Faculty", style = MaterialTheme.typography.headlineMedium)
-            Text("Dedicated academic mentors registered in Prime Institute.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        items(faculty, key = { it.id }) { teacher ->
-            PrimeCard {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    AvatarBadge(name = teacher.fullName, bgColor = NavyPrimary, size = 48.dp)
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(teacher.fullName, style = MaterialTheme.typography.titleMedium)
-                        Text(teacher.qualificationOrBio.ifBlank { "Senior Subject Faculty" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.height(4.dp))
-                        StatusBadge(text = "Faculty ID: ${teacher.code}", tone = BadgeTone.PRIMARY)
+    if (selectedCourse != null) {
+        val crs = selectedCourse!!
+        val crsBatches = uiState.batches.filter { it.courseId == crs.id }
+        PrimeBottomSheet(
+            title = crs.title,
+            subtitle = "Track ${crs.code} • ${crs.durationLabel} • Fee ₹${crs.baseFee.toInt()}",
+            onDismiss = { selectedCourse = null }
+        ) {
+            Text(crs.description, style = MaterialTheme.typography.bodyMedium)
+            Text("Subjects Covered", style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                crs.subjectsCsv.split(",").map { it.trim() }.filter { it.isNotBlank() }.forEach { subj ->
+                    StatusBadge(text = subj, tone = BadgeTone.PRIMARY)
+                }
+            }
+            if (crsBatches.isNotEmpty()) {
+                Text("Available Batches", style = MaterialTheme.typography.titleSmall)
+                crsBatches.forEach { b ->
+                    PrimeCard {
+                        Text(b.name, style = MaterialTheme.typography.titleSmall)
+                        Text("${b.timing} • ${b.room}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+            }
+            Button(
+                onClick = {
+                    selectedCourse = null
+                    onApplyForCourse(crs.id)
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Apply for ${crs.title}")
             }
         }
     }
 }
 
 @Composable
-private fun PublicResultsSection(uiState: PrimeUiState) {
+private fun ToppersAndFacultySection(uiState: PrimeUiState) {
     val publishedExams = uiState.exams.filter { it.resultsPublished }
     val userMap = uiState.users.associateBy { it.id }
     val topAttempts = uiState.attempts
@@ -420,17 +573,16 @@ private fun PublicResultsSection(uiState: PrimeUiState) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text("Verified Results & Achievements", style = MaterialTheme.typography.headlineMedium)
-            Text("Published examination outcomes recorded directly in the institute database.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SectionHeader("Verified Toppers & Results", subtitle = "Published outcomes from recent assessments")
         }
         if (topAttempts.isEmpty()) {
             item {
                 PrimeCard {
-                    Text("Published examination results will appear here once evaluated and released by faculty.", style = MaterialTheme.typography.bodyMedium)
+                    Text("Published examination results will appear here once released by faculty.", style = MaterialTheme.typography.bodyMedium)
                 }
             }
         } else {
-            items(topAttempts.take(8), key = { it.id }) { attempt ->
+            items(topAttempts.take(10), key = { it.id }) { attempt ->
                 val studentName = userMap[attempt.studentId]?.fullName ?: "Scholar"
                 val examTitle = publishedExams.firstOrNull { it.id == attempt.examId }?.title ?: "Assessment"
                 val pct = if (attempt.maxScore > 0) ((attempt.totalScore / attempt.maxScore) * 100).toInt() else 0
@@ -457,8 +609,9 @@ private fun PublicResultsSection(uiState: PrimeUiState) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PublicAdmissionSection(
+private fun NativeAdmissionSection(
     uiState: PrimeUiState,
+    initialCourseId: String,
     onSubmitAdmission: (String, String, String, String, String, String, String, String, String, String, (Result<AdmissionEntity>) -> Unit) -> Unit
 ) {
     var studentName by remember { mutableStateOf("") }
@@ -466,7 +619,7 @@ private fun PublicAdmissionSection(
     var mobile by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var dob by remember { mutableStateOf("2009-05-15") }
-    var selectedCourseId by remember { mutableStateOf(uiState.courses.firstOrNull()?.id ?: "crs_jee") }
+    var selectedCourseId by remember(initialCourseId) { mutableStateOf(initialCourseId) }
     var prevQual by remember { mutableStateOf("") }
     var address by remember { mutableStateOf("") }
     var guardianContact by remember { mutableStateOf("") }
@@ -478,6 +631,7 @@ private fun PublicAdmissionSection(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .imePadding()
             .widthIn(max = 640.dp),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -489,22 +643,21 @@ private fun PublicAdmissionSection(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Icon(Icons.Rounded.AssignmentTurnedIn, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(32.dp))
                         Column {
-                            Text("Admission Application Submitted", style = MaterialTheme.typography.titleLarge, color = SuccessGreen)
-                            Text("Application No: ${app.applicationNo}", style = MaterialTheme.typography.titleSmall)
+                            Text("Application Submitted", style = MaterialTheme.typography.titleLarge, color = SuccessGreen)
+                            Text("Ref No: ${app.applicationNo}", style = MaterialTheme.typography.titleSmall)
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    Text("Thank you, ${app.studentName}. Your application has been saved for Admin review. Once approved, your Student ID and portal credentials will be activated.", style = MaterialTheme.typography.bodyMedium)
+                    Text("Thank you, ${app.studentName}. Once approved by the Admin desk, your Student ID and login credentials will be activated.", style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(12.dp))
-                    Button(onClick = { confirmedApp = null }) {
+                    Button(onClick = { confirmedApp = null }, modifier = Modifier.fillMaxWidth()) {
                         Text("Submit Another Application")
                     }
                 }
             }
         } else {
             item {
-                Text("Online Admission Application", style = MaterialTheme.typography.headlineMedium)
-                Text("Session ${uiState.settings.academicSession} • Instant registration tracking.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                SectionHeader("Admission Application", subtitle = "Session ${uiState.settings.academicSession} • Fast enrollment")
             }
             item {
                 PrimeCard {
@@ -515,25 +668,27 @@ private fun PublicAdmissionSection(
                         )
                         OutlinedTextField(
                             value = parentName, onValueChange = { parentName = it },
-                            label = { Text("Father's / Mother's Name *") }, modifier = Modifier.fillMaxWidth()
+                            label = { Text("Parent / Guardian Name *") }, modifier = Modifier.fillMaxWidth()
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
                                 value = mobile, onValueChange = { mobile = it },
-                                label = { Text("Mobile *") }, modifier = Modifier.weight(1f)
+                                label = { Text("Student Mobile *") }, modifier = Modifier.weight(1f)
                             )
                             OutlinedTextField(
                                 value = guardianContact, onValueChange = { guardianContact = it },
-                                label = { Text("Guardian Mobile") }, modifier = Modifier.weight(1f)
+                                label = { Text("Parent Mobile") }, modifier = Modifier.weight(1f)
                             )
                         }
                         OutlinedTextField(
                             value = email, onValueChange = { email = it },
                             label = { Text("Email Address *") }, modifier = Modifier.fillMaxWidth()
                         )
-                        OutlinedTextField(
-                            value = dob, onValueChange = { dob = it },
-                            label = { Text("Date of Birth (YYYY-MM-DD)") }, modifier = Modifier.fillMaxWidth()
+                        PrimeDatePickerField(
+                            label = "Date of Birth",
+                            value = dob,
+                            onDateSelected = { dob = it },
+                            modifier = Modifier.fillMaxWidth()
                         )
                         val selectedCourse = uiState.courses.firstOrNull { it.id == selectedCourseId }
                         ExposedDropdownMenuBox(
@@ -567,15 +722,15 @@ private fun PublicAdmissionSection(
                         }
                         OutlinedTextField(
                             value = prevQual, onValueChange = { prevQual = it },
-                            label = { Text("Previous Academic Qualification & Score") }, modifier = Modifier.fillMaxWidth()
+                            label = { Text("Previous Class & Score (%)") }, modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
                             value = address, onValueChange = { address = it },
-                            label = { Text("Residential Address") }, modifier = Modifier.fillMaxWidth()
+                            label = { Text("City / Residential Address") }, modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
                             value = notes, onValueChange = { notes = it },
-                            label = { Text("Additional Notes / Batch Preference") }, modifier = Modifier.fillMaxWidth()
+                            label = { Text("Batch Preference / Notes") }, modifier = Modifier.fillMaxWidth()
                         )
                         if (errorMsg != null) {
                             Text(errorMsg!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -591,45 +746,10 @@ private fun PublicAdmissionSection(
                                         .onFailure { errorMsg = it.message }
                                 }
                             },
-                            modifier = Modifier.fillMaxWidth().testTag("adm_submit_button")
+                            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("adm_submit_button")
                         ) {
-                            Text("Submit Admission Application")
+                            Text("Submit Application")
                         }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PublicContactSection(uiState: PrimeUiState, onOpenLogin: () -> Unit) {
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .widthIn(max = 640.dp),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            Text("Contact Prime Institute", style = MaterialTheme.typography.headlineMedium)
-            Spacer(Modifier.height(8.dp))
-            PrimeCard {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = RoyalBlue)
-                        Text(uiState.settings.address, style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Icon(Icons.Rounded.Call, contentDescription = null, tint = RoyalBlue)
-                        Text(uiState.settings.contactPhone, style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Icon(Icons.Rounded.Email, contentDescription = null, tint = RoyalBlue)
-                        Text(uiState.settings.contactEmail, style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Button(onClick = onOpenLogin, modifier = Modifier.fillMaxWidth()) {
-                        Text("Sign In to Portal")
                     }
                 }
             }
